@@ -9,6 +9,7 @@ import { useT } from "../i18n/useT";
 import type { Message, Participant } from "@shared/types";
 import { encodeThreadRef } from "@shared/threadRef";
 import { buildQuotedReplyHtml } from "../lib/richText";
+import { quoteHeader } from "@shared/quote";
 
 function previewText(bodyText: string): string {
   const collapsed = bodyText.replace(/\s+/g, " ").trim();
@@ -31,7 +32,7 @@ function dedupeExcluding(
 }
 
 export default function ReadingPane() {
-  const { t, locale } = useT();
+  const { t, locale, language } = useT();
   const accounts = useAccountStore((s) => s.accounts);
   const selectedFolderId = useMailStore((s) => s.selectedFolderId);
   const selectedThreadId = useMailStore((s) => s.selectedThreadId);
@@ -170,10 +171,12 @@ export default function ReadingPane() {
   }
 
   function replyQuoteHtml(): string {
-    const header = t("readingPane.wroteOn", {
-      date: formatFullDate(lastMessage.date),
-      name: `${lastMessage.from.name} <${lastMessage.from.email}>`,
-    });
+    const header = quoteHeader(
+      lastMessage.date,
+      lastMessage.from.name,
+      lastMessage.from.email,
+      language === "en",
+    );
     return buildQuotedReplyHtml(header, lastMessage.bodyHtml, lastMessage.bodyText);
   }
 

@@ -19,6 +19,7 @@ import { configureDb } from './db'
 import { registerMcpIpc } from './ipc/mcp'
 import { applyMcpConfig } from './services/mcpServer'
 import { setMainWindow } from './windowManager'
+import { registerContextMenu } from './contextMenu'
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -37,6 +38,7 @@ function createWindow(): void {
   })
 
   setMainWindow(mainWindow)
+  registerContextMenu(mainWindow)
 
   mainWindow.on('ready-to-show', () => {
     mainWindow.show()

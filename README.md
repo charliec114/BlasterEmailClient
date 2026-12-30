@@ -74,6 +74,7 @@ una experiencia de escritorio nativa, prolija y minimalista, sin resignar dos co
 - El token se guarda cifrado igual que cualquier contraseña de cuenta.
 
 ### 🔌 Servidor MCP para Claude Code
+- Los adjuntos se pueden leer (`get_attachment_text`, por tramos), ver (`view_attachment_image`) y descargar (`save_attachment`).
 - En **Ajustes → Servidor MCP** se activa un servidor [MCP](https://modelcontextprotocol.io) local (HTTP en
   `127.0.0.1`, protegido por token) para que Claude Code lea y gestione tus correos mientras Blaster está abierto.
 - La pantalla muestra el comando listo para copiar: `claude mcp add --transport http email <url> --header "Authorization: Bearer <token>"`.

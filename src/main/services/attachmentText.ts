@@ -13,7 +13,8 @@ function extensionOf(filename: string): string {
 export async function extractAttachmentText(
   filename: string,
   contentType: string | null,
-  content: Buffer
+  content: Buffer,
+  maxChars: number = MAX_ATTACHMENT_CHARS
 ): Promise<string | null> {
   const ext = extensionOf(filename)
 
@@ -24,7 +25,7 @@ export async function extractAttachmentText(
       const result = await parser.getText()
       await parser.destroy()
       const text = result.text.trim()
-      return text ? text.slice(0, MAX_ATTACHMENT_CHARS) : null
+      return text ? text.slice(0, maxChars) : null
     } catch {
       return null
     }
@@ -32,7 +33,7 @@ export async function extractAttachmentText(
 
   if (contentType?.startsWith('text/') || TEXT_EXTENSIONS.includes(ext)) {
     const text = content.toString('utf-8').trim()
-    return text ? text.slice(0, MAX_ATTACHMENT_CHARS) : null
+    return text ? text.slice(0, maxChars) : null
   }
 
   return null

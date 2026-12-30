@@ -17,6 +17,12 @@ function textToHtml(text: string): string {
   return escapeHtml(text).replace(/\n/g, '<br>')
 }
 
+// Inserta `block` en la posición `index`, o al final si es -1.
+function insertBefore(content: string, index: number, block: string, gap: string): string {
+  if (index < 0) return `${content}${gap}${block}`
+  return `${content.slice(0, index)}${block}${gap}${content.slice(index)}`
+}
+
 export async function sendMail(input: SendMailInput): Promise<void> {
   if (input.to.length === 0) {
     throw new Error('No especificaste ningún destinatario en "Para".')
@@ -27,8 +33,14 @@ export async function sendMail(input: SendMailInput): Promise<void> {
 
   const signatureHtml = account.signatureHtml.trim()
   const bodyHtml = input.bodyHtml ?? textToHtml(input.bodyText)
-  const text = signatureHtml ? `${input.bodyText}\n\n--\n${stripHtml(signatureHtml)}` : input.bodyText
-  const html = signatureHtml ? `${bodyHtml}<br><br>${signatureHtml}` : bodyHtml
+  // En una respuesta la firma va arriba de la cita, como en Gmail.
+  const isReply = Boolean(input.inReplyTo)
+  const text = signatureHtml
+    ? insertBefore(input.bodyText, isReply ? input.bodyText.search(/^(El|On) .+(escribió|wrote):(\r?\n)+>/m) : -1, `--\n${stripHtml(signatureHtml)}`, '\n\n')
+    : input.bodyText
+  const html = signatureHtml
+    ? insertBefore(bodyHtml, isReply ? bodyHtml.indexOf('<div class="gmail_quote') : -1, signatureHtml, '<br><br>')
+    : bodyHtml
 
   // Mismo Message-ID para el envío SMTP y la copia que se sube a Enviados: si no, cada uno genera
   // el suyo y quedan como dos mensajes distintos en el hilo.

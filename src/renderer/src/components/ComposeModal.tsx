@@ -3,7 +3,7 @@ import { useAccountStore } from '../store/useAccountStore'
 import { useComposeStore, type ComposeDraft } from '../store/useComposeStore'
 import { sendInBackground } from '../lib/sendInBackground'
 import { useQueuedDraftsStore } from '../store/useQueuedDraftsStore'
-import { textToEditorHtml, htmlToPlainText } from '../lib/richText'
+import { textToEditorHtml, htmlToPlainText, sanitizeQuotedHtml } from '../lib/richText'
 import EmailBodyFrame from './EmailBodyFrame'
 import AddressInput from './AddressInput'
 import RichTextEditor from './RichTextEditor'
@@ -73,7 +73,11 @@ export default function ComposeModal({ draft }: ComposeModalProps) {
   const [cc, setCc] = useState(draft.cc ?? '')
   const [bcc, setBcc] = useState(draft.bcc ?? '')
   const [subject, setSubject] = useState(draft.subject ?? '')
-  const [body, setBody] = useState(() => draft.bodyHtml ?? textToEditorHtml(draft.body ?? ''))
+  const [body, setBody] = useState(() => {
+    if (!draft.bodyHtml) return textToEditorHtml(draft.body ?? '')
+    // Una respuesta encolada por MCP trae el HTML del correo citado: limpiarlo antes de editar.
+    return draft.queuedDraftId && draft.inReplyTo ? sanitizeQuotedHtml(draft.bodyHtml) : draft.bodyHtml
+  })
   const [bodyVersion, setBodyVersion] = useState(0)
   const [assisting, setAssisting] = useState(false)
   const [previousBody, setPreviousBody] = useState<string | null>(null)
@@ -152,7 +156,7 @@ export default function ComposeModal({ draft }: ComposeModalProps) {
       cc: parseAddresses(cc),
       bcc: parseAddresses(bcc),
       subject,
-      bodyText: htmlToPlainText(body),
+      bodyText: htmlToPlainText(body, { quoteMarks: true }),
       bodyHtml: body,
       inReplyTo: draft.inReplyTo,
       references: draft.references,
@@ -216,7 +220,7 @@ export default function ComposeModal({ draft }: ComposeModalProps) {
         cc: parseAddresses(cc),
         bcc: parseAddresses(bcc),
         subject,
-        bodyText: htmlToPlainText(body),
+        bodyText: htmlToPlainText(body, { quoteMarks: true }),
         bodyHtml: body,
         inReplyTo: draft.inReplyTo,
         references: draft.references,
