@@ -23,7 +23,8 @@ import { extractAttachmentText } from './attachmentText'
 import { sendMail } from './mailSend'
 import { stripHtml } from './mailParser'
 import { cancelScheduledMail, listScheduledMail, scheduleMail } from './scheduledMailRepository'
-import { mkdtempSync, statSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, statSync, writeFileSync } from 'fs'
+import { app } from 'electron'
 import { tmpdir } from 'os'
 import { basename, extname, isAbsolute, join } from 'path'
 import type { AttachmentRef } from '@shared/types'
@@ -34,7 +35,8 @@ import { discardQueuedDraft, enqueueDraft, listQueuedDrafts } from './mcpDraftQu
 
 const TOKEN_PROVIDER = 'mcp-token'
 export const MCP_DEFAULT_PORT = 38417
-const MAX_BODY_BYTES = 1024 * 1024
+// Alcanza para un adjunto de ~25 MB en base64.
+const MAX_BODY_BYTES = 35 * 1024 * 1024
 const DEFAULT_LIMIT = 25
 const DEFAULT_ATTACHMENT_CHARS = 20000
 const MAX_INLINE_IMAGE_BYTES = 4 * 1024 * 1024
@@ -176,7 +178,11 @@ function resolveDraftAttachments(items: z.infer<typeof draftAttachment>[]): Atta
       return { path: item.path, name: item.name || basename(item.path), size: stat.size }
     }
     if (!item.name) throw new Error('Un adjunto con contentBase64 necesita name')
-    tempDir ??= mkdtempSync(join(tmpdir(), 'blaster-mcp-'))
+    if (!tempDir) {
+      const base = join(app.getPath('userData'), 'mcp-attachments')
+      mkdirSync(base, { recursive: true })
+      tempDir = mkdtempSync(join(base, 'draft-'))
+    }
     const filePath = join(tempDir, basename(item.name))
     const buffer = Buffer.from(item.contentBase64 as string, 'base64')
     writeFileSync(filePath, buffer)
@@ -471,12 +477,19 @@ function buildServer(allowSend: boolean): McpServer {
         threadId: z.string(),
         bodyText: z.string().describe('Texto de la respuesta (sin el citado, se agrega solo)'),
         replyAll: z.boolean().default(false),
+        attachments: z.array(draftAttachment).default([]),
         scheduledFor: scheduledForField
       }
     },
-    async ({ accountId, threadId, bodyText, replyAll, scheduledFor }) => {
+    async ({ accountId, threadId, bodyText, replyAll, attachments, scheduledFor }) => {
       const invalid = checkScheduledFor(scheduledFor)
       if (invalid) return fail(invalid)
+      let resolved: AttachmentRef[]
+      try {
+        resolved = resolveDraftAttachments(attachments)
+      } catch (err) {
+        return fail(`No se pudieron preparar los adjuntos: ${err instanceof Error ? err.message : String(err)}`)
+      }
       const plan = planReply(accountId, threadId, replyAll)
       const queued = enqueueDraft({
         accountId,
@@ -488,11 +501,12 @@ function buildServer(allowSend: boolean): McpServer {
         inReplyTo: plan.inReplyTo,
         references: plan.references,
         context: plan.context,
+        attachments: resolved.length ? resolved : undefined,
         scheduledFor
       })
       notifyDraftsQueued()
       return text(
-        `Borrador en cola en Blaster para ${plan.to.join(', ')}${plan.cc.length ? ` (cc: ${plan.cc.join(', ')})` : ''}${scheduledFor ? `, con envío propuesto para ${scheduledFor}` : ''}. El usuario tiene que revisarlo y enviarlo.${queueNote(listQueuedDrafts().length)} (id: ${queued.id})`
+        `Borrador en cola en Blaster para ${plan.to.join(', ')}${plan.cc.length ? ` (cc: ${plan.cc.join(', ')})` : ''}${resolved.length ? ` con ${resolved.length} adjunto(s)` : ''}${scheduledFor ? `, con envío propuesto para ${scheduledFor}` : ''}. El usuario tiene que revisarlo y enviarlo.${queueNote(listQueuedDrafts().length)} (id: ${queued.id})`
       )
     }
   )
